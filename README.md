@@ -2,6 +2,33 @@
 
 A mobile-first, real-time cricket match centre built with **Python (FastAPI)**, **PostgreSQL**, **Redis Pub/Sub**, native **WebSockets**, and a **React + Vite + Tailwind PWA**.
 
+## Live Deployment
+
+- **Web App (Vercel):** https://krikbuzz-live-mu-azure.vercel.app
+- **API & WebSocket (Render):** https://krikbuzz-live-api-1ula.onrender.com (Health: `/api/health`, Swagger: `/docs`)
+
+## Test Logins
+
+- **Admin account (seeded automatically):** `admin@krikbuzz.live` / `Admin@12345` *(or the `ADMIN_PASSWORD` configured in your environment)*
+- **Fan account:** Sign up directly in the UI (**Sign in → Create a fan account**) or via `POST /api/auth/signup` — the server always assigns `role: "fan"`.
+
+## Feature Status
+
+| Area | Requirement | Status | Verification |
+|---|---|---|---|
+| **M1** | Auth & roles (`fan`, `admin` server-enforced) | Complete | `test_auth_roles_and_admin_guard` passed |
+| **M2** | Sequenced live feed + exact scorecard | Complete | 6/6 `test_cricket.py` unit tests passed |
+| **M3** | WS fan-out `< 1 s` + ordered reconnect replay | Complete | 50/50 clients, `max = 78.0 ms`, replay `[564, 565, 566]` |
+| **M4** | Predictions, over locking, 10/3/0 scoring, leaderboard | Complete | `test_predictions_locking_scoring_and_no_duplicates` passed |
+| **M5** | Fan chat, 5/10 s rate limit (`429`), AI moderation (`422`) | Complete | Layer 1 + live Gemini Layer 2 harassment block (`422`) verified |
+| **M6** | Non-blocking AI commentary & grounded "Ask the match" | Complete | Live `gemini-3.5-flash-lite`, `usedFallback: false`, out-of-scope refusals verified |
+| **M7** | Mobile-first UI, loading/empty/error states, a11y basics | Complete | Deployed on Vercel, responsive layout, `aria-live` & ARIA roles |
+| **G1** | Scale WS hub across 2 instances with Redis Pub/Sub | Complete | Live `:8000 → Redis → :8001` verified (`65.8 ms`) |
+| **G2** | AI innings summary with 3 highlights | Complete | Persisted automatically in `innings_summaries` per innings |
+| **Bonus 1** | Web Push notifications for wickets | Complete | VAPID enabled live on Render (`enabled: true`) + SW handler |
+| **Bonus 2** | PWA offline scorecard | Complete | Workbox `sw.js` + `localStorage` snapshot + offline banner |
+| **Bonus 3** | Voice "Ask the match" | Complete | Web Speech API (`en-IN`) mic input inside Ask AI panel |
+
 ## Key Features
 
 - **M1 Auth & Roles:** Signup/login with `bcrypt` hashing and `HS256` JWT Bearer tokens. Server enforces `fan` role on signup; `POST /api/matches/:id/simulate` is strictly admin-only (`401` unauthenticated, `403` fan).
@@ -107,6 +134,17 @@ cd backend
 | `POST /api/matches/:id/simulate` | Admin | Trigger/inject ball, pause, resume, reset cycle (`401`/`403` otherwise) |
 
 ---
+
+## AI Usage Log
+
+- **Development assistance:** Used Google Antigravity (AI coding assistant) for architecture planning, FastAPI/SQLAlchemy/React scaffolding, test generation, deployment config (`Dockerfile`, `render.yaml`, `vercel.json`), and documentation.
+- **Runtime AI model:** Google Gemini (`gemini-3.5-flash-lite`) via header-authenticated REST (`x-goog-api-key`) with HTTP keep-alive pooling for (1) non-blocking 1-line ball commentary, (2) grounded "Ask the match" Q&A, (3) Layer 2 subtle chat moderation, and (4) G2 3-highlight innings summaries.
+- **Issues caught & fixed during testing:**
+  - Switched from `gemini-2.5-flash` (404 for new keys) to `gemini-3.5-flash-lite` and moved the API key from URL query string to the `x-goog-api-key` header so keys never appear in logs.
+  - Added `timeout=1.5s` on LLM chat moderation and `asyncio.wait_for` (`3.2s`) on `/ask` so sequential rate-limit tests stay cleanly within the 10 s window.
+  - Expanded out-of-scope refusal regexes (`debut`, `previous match`, `captain`) so fallback mode refuses non-match stats cleanly.
+  - Added `postgres://` / `postgresql://` → `postgresql+asyncpg://` auto-normalization for Render managed Postgres.
+- **Human actions & verification:** Configured GitHub repo, Render blueprint, Gemini API key, and Vercel deployment; rotated secrets as needed; verified live API/UI.
 
 ## Walkthrough Notes
 

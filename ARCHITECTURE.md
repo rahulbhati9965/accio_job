@@ -178,3 +178,16 @@ sequenceDiagram
 3. **DB write/read contention during over-end scoring & leaderboard:** Updating 50k predictions inside the hot ball transaction locks rows. *Mitigation:* move prediction scoring to a batched async worker queue and maintain the live leaderboard in a Redis Sorted Set (`ZINCRBY`) rather than `GROUP BY`.
 4. **Fan-scaled AI/moderation endpoints:** Commentary runs **once per ball** (constant cost), whereas `/ask` and chat moderation scale with fan count. *Mitigation:* cache `/ask` answers per `(matchId, seq, normalizedQuestion)`, enforce strict rate limits, and keep Layer 1 heuristic filtering in front of the LLM.
 5. **Single Redis Pub/Sub shard bandwidth:** One Redis instance broadcasting to dozens of WS pods becomes a fan-out bottleneck. *Mitigation:* Redis Cluster / sharded pub-sub, NATS JetStream, or tree-structured edge fan-out.
+
+---
+
+## 7. Key Engineering Trade-offs
+
+| Decision | Chosen Approach | Trade-off / Alternative Considered |
+|---|---|---|
+| **WebSocket protocol** | Native FastAPI WebSockets (`/ws`) | Socket.IO adds rooms/reconnect helpers, but breaks standard WS contract tests expecting raw JSON over `/ws?matchId=...&since=...`. |
+| **Looping demo match `seq`** | Keep `last_seq` strictly monotonic; increment `cycle` | Resetting `seq = 1` per match would be simpler visually, but silently breaks reconnecting clients holding `since=240`. |
+| **Split hosting (Vercel + Render)** | React PWA on Vercel; FastAPI + Postgres + Redis on Render | Vercel Serverless cannot hold persistent `/ws` connections or run the 2.5 s background simulator loop; Render handles long-running stateful processes while Vercel serves the PWA over global HTTPS CDN. |
+| **AI moderation latency vs. recall** | Layer 1 instant regex + Layer 2 LLM (`1.5 s` timeout) | Pure regex misses subtle harassment; pure LLM adds latency and cost. Layering blocks obvious abuse in `<1 ms` and still catches subtle toxicity while staying inside the 10 s rate-limit window. |
+| **Deterministic AI fallback** | Pure-Python `MATCH_FACTS` + numeric whitelist + templates | Slightly less conversational when an LLM times out or hits a 503 spike, but guarantees zero hallucinated stats and 100% uptime. |
+| **Scoreboard computation** | Recompute from cycle balls (`<= ~300` rows for T5/T20) | Avoids drift between cached counters and ball rows (single source of truth). At higher scale, incremental snapshots + Redis caches replace full scans. |
